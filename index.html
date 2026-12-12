@@ -855,6 +855,59 @@
       .promo-settings #applyPromo {
         margin-top: 8px;
       }
+      .inventory td[data-label="Potongan (Rp)"] input {
+        width: 100%;
+        min-width: 65px;
+        max-width: 150px;
+      }
+      .inventory td[data-label="Potongan (Rp)"] small {
+        display: block;
+        margin-top: 4px;
+      }
+      .inventory td[data-label="Aksi"] button {
+        display: block;
+        width: 100%;
+        margin: 3px 0;
+        white-space: nowrap;
+        font-size: 12px;
+        padding: 8px;
+      }
+      .inventory table {
+        min-width: 1000px;
+      }
+      .inventory td[data-label="Foto produk"] input[type="file"] {
+        max-width: 100%;
+      }
+      @media (max-width: 1050px) {
+        .inventory table {
+          min-width: 0;
+        }
+        .inventory td:nth-child(n) {
+          grid-column: auto;
+          border-top: 0;
+          padding: 4px 0;
+        }
+        .inventory td[data-label="Nama barang"],
+        .inventory td[data-label="Foto produk"],
+        .inventory td[data-label="Aksi"] {
+          grid-column: 1/-1;
+        }
+        .inventory td[data-label="Foto produk"] {
+          border-top: 1px solid #e6ebf2;
+          padding-top: 10px;
+        }
+        .inventory td[data-label="Aksi"] {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 6px;
+        }
+        .inventory td[data-label="Aksi"]::before {
+          grid-column: 1/-1;
+        }
+        .inventory td[data-label="Aksi"] button {
+          margin: 0;
+        }
+      }
     </style>
   </head>
   <body>
@@ -978,8 +1031,9 @@
             </div>
           </form>
           <p class="muted">
-            Foto dikompres dan disimpan di browser. Foto produk dapat diganti di
-            tabel.
+            Kolom potongan kosong mengikuti diskon umum. Isi 0–100 untuk
+            potongan khusus barang. Foto dikompres dan disimpan di browser. Foto
+            produk dapat diganti di tabel.
           </p>
         </div>
         <div class="panel info-grid" id="stats"></div>
@@ -1018,6 +1072,7 @@
                 <th>Pilih</th>
                 <th>Barang</th>
                 <th>Harga asli (Rp)</th>
+                <th>Potongan (Rp)</th>
                 <th>Harga asli saja</th>
                 <th>Harga akhir</th>
                 <th>Hemat</th>
@@ -1139,10 +1194,19 @@
         $("brand").value = DEFAULT_BRAND;
       }
       const rup = (n) => "Rp " + Math.round(n).toLocaleString("id-ID");
-      const finalPrice = (r) =>
+      const effectiveDiscount = (r) =>
         r.regular
-          ? r.price
-          : Math.round((r.price * (100 - promo.discount)) / 100);
+          ? 0
+          : r.discount == null || r.discount === ""
+            ? promo.discount
+            : Math.min(100, Math.max(0, Number(r.discount) || 0));
+      const deduction = (r) =>
+        r.regular
+          ? 0
+          : r.cutRp != null
+            ? Math.min(r.price, Math.max(0, Number(r.cutRp) || 0))
+            : Math.round((r.price * effectiveDiscount(r)) / 100);
+      const finalPrice = (r) => Math.max(0, r.price - deduction(r));
       function periodText() {
         const a = new Date(promo.start + "T12:00:00"),
           b = new Date(promo.end + "T12:00:00");
@@ -1191,7 +1255,7 @@
         };
         render();
         $("promoStatus").textContent =
-          "Pengaturan diterapkan ke semua barang promo dan poster.";
+          "Pengaturan diterapkan pada barang yang mengikuti promo umum. Potongan khusus tetap berlaku.";
       };
       const esc = (s) =>
         String(s).replace(
@@ -1338,9 +1402,9 @@
       <td data-label="Pilih cetak"><input aria-label="Pilih barang untuk cetak" type="checkbox" data-i="${i}" data-k="selected" ${r.selected ? "checked" : ""}></td>
       <td data-label="Nama barang"><span class="muted">${esc(r.cat)}</span><input aria-label="Nama barang" type="text" data-i="${i}" data-k="name" value="${esc(r.name)}"></td>
       <td data-label="Harga asli"><input aria-label="Harga asli" type="number" min="0" step="1" data-i="${i}" data-k="price" value="${r.price}"></td>
-      <td data-label="Harga normal"><input aria-label="Tanpa diskon" type="checkbox" data-i="${i}" data-k="regular" ${r.regular ? "checked" : ""}></td>
+      <td data-label="Potongan (Rp)"><input aria-label="Potongan per barang" type="text" inputmode="numeric" data-i="${i}" data-k="cutRp" placeholder="${Math.round((r.price * promo.discount) / 100).toLocaleString("id-ID")}" value="${r.cutRp != null ? Number(r.cutRp).toLocaleString("id-ID") : r.discount != null ? Math.round((r.price * effectiveDiscount(r)) / 100).toLocaleString("id-ID") : ""}" ${r.regular ? "disabled" : ""}><small class="muted">${r.regular ? "Tanpa diskon" : r.cutRp == null && r.discount == null ? "Ikuti promo" : "Khusus barang"}</small></td><td data-label="Harga normal"><input aria-label="Tanpa diskon" type="checkbox" data-i="${i}" data-k="regular" ${r.regular ? "checked" : ""}></td>
       <td data-label="Harga akhir" class="price">${rup(finalPrice(r))}</td>
-      <td data-label="Hemat">${rup(r.price - finalPrice(r))}</td><td data-label="Foto produk">${r.image ? `<img src="${r.image.src}" style="width:56px;height:56px;object-fit:contain">` : ""}<label>Galeri <input type="file" accept="image/*" data-i="${i}" data-k="image" style="width:145px"></label><button type="button" data-camera="${i}">📷 Buka Kamera</button><input hidden type="file" accept="image/*" capture="environment" data-i="${i}" data-k="image" data-native-camera>${r.image ? `<button type="button" class="light" data-remove="${i}">Hapus foto</button>` : ""}</td><td data-label="Aksi"><button type="button" class="light danger" data-delete="${i}">Hapus</button></td>
+      <td data-label="Hemat">${rup(r.price - finalPrice(r))}</td><td data-label="Foto produk">${r.image ? `<img src="${r.image.src}" style="width:56px;height:56px;object-fit:contain">` : ""}<label>Galeri <input type="file" accept="image/*" data-i="${i}" data-k="image" style="width:145px"></label><button type="button" data-camera="${i}">📷 Buka Kamera</button><input hidden type="file" accept="image/*" capture="environment" data-i="${i}" data-k="image" data-native-camera>${r.image ? `<button type="button" class="light" data-remove="${i}">Hapus foto</button>` : ""}</td><td data-label="Aksi"><button type="button" data-print-one="${i}">Cetak A4</button><button type="button" class="light" data-pdf-one="${i}">PDF</button><button type="button" class="light danger" data-delete="${i}">Hapus</button></td>
     </tr>`;
           })
           .join("");
@@ -1448,6 +1512,24 @@
           }
           return;
         }
+        if (k === "cutRp") {
+          const raw = t.value.trim();
+          if (raw && !/^\d+(?:[. ]\d+)*$/.test(raw)) {
+            alert("Masukkan nominal rupiah, contoh 350.000");
+            render();
+            return;
+          }
+          r.cutRp =
+            raw === ""
+              ? null
+              : Math.min(
+                  r.price,
+                  Math.max(0, Number(raw.replace(/[. ]/g, "")) || 0),
+                );
+          r.discount = null;
+          render();
+          return;
+        }
         r[k] =
           t.type === "checkbox"
             ? t.checked
@@ -1513,8 +1595,7 @@
         return `BT ${color} rg /F1 ${size.toFixed(2)} Tf ${x.toFixed(2)} ${y} Td (${cleanPdfText(s)}) Tj ET\n`;
       }
 
-      async function downloadPdf() {
-        const list = selected();
+      async function downloadPdf(list = selected()) {
         if (!list.length) return alert("Pilih minimal satu barang.");
         const btn = $("download");
         btn.disabled = true;
@@ -1623,7 +1704,34 @@
           btn.disabled = false;
         }
       }
-      $("download").onclick = downloadPdf;
+      $("download").onclick = () => downloadPdf();
+      $("rows").addEventListener("click", async (e) => {
+        const b = e.target.closest("[data-print-one],[data-pdf-one]");
+        if (!b) return;
+        const r = data[Number(b.dataset.printOne ?? b.dataset.pdfOne)];
+        if (!r) return;
+        if (b.dataset.pdfOne !== undefined) {
+          await downloadPdf([r]);
+          return;
+        }
+        const preview = $("preview");
+        const restore = () => {
+          window.removeEventListener("afterprint", restore);
+          update();
+        };
+        preview.innerHTML = posterHTML(r);
+        window.addEventListener("afterprint", restore);
+        try {
+          await Promise.all(
+            [...preview.querySelectorAll("img")].map((im) =>
+              im.decode().catch(() => {}),
+            ),
+          );
+          window.print();
+        } catch (err) {
+          restore();
+        }
+      });
       render();
 
       let pendingCameraPhoto = null,
