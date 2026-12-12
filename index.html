@@ -908,6 +908,20 @@
           margin: 0;
         }
       }
+
+      .filters {
+        display: grid !important;
+        grid-template-columns: repeat(
+          auto-fit,
+          minmax(min(100%, 180px), 1fr)
+        ) !important;
+        gap: 10px;
+        align-items: center;
+      }
+      .filters > * {
+        min-width: 0;
+        width: 100%;
+      }
     </style>
   </head>
   <body>
@@ -940,10 +954,25 @@
           />
           <select aria-label="Filter kategori" id="category"></select>
           <input
-            aria-label="Cari barang"
+            aria-label="Cari nama barang"
             id="search"
-            placeholder="Cari nama atau harga"
+            placeholder="Cari nama barang"
           />
+          <input
+            aria-label="Cari harga"
+            id="priceSearch"
+            inputmode="numeric"
+            placeholder="Cari harga, mis. 4.100.000"
+          />
+          <select id="priceType" aria-label="Jenis harga">
+            <option value="all">Semua jenis harga</option>
+            <option value="original">Harga asli</option>
+            <option value="final">Harga akhir</option>
+            <option value="cut">Potongan (Rp)</option>
+          </select>
+          <button type="button" class="light" id="clearSearch">
+            Bersihkan pencarian
+          </button>
           <button class="light" id="reset">Reset data</button>
         </div>
 
@@ -1377,21 +1406,37 @@
           $("itemCat").value = cat;
           $("category").value = "";
           $("search").value = "";
+          $("priceSearch").value = "";
+          $("priceType").value = "all";
           render();
         } catch (err) {
           alert("Foto gagal dimuat. Pilih JPG atau PNG.");
         }
       };
 
+      const digits = (v) => String(v).replace(/[^0-9]/g, "");
       const visible = () =>
-        data.filter(
-          (r) =>
+        data.filter((r) => {
+          const q = $("search").value.trim().toLowerCase();
+          const raw = $("priceSearch").value.trim(),
+            price = digits(raw),
+            type = $("priceType").value;
+          const values =
+            type === "original"
+              ? [r.price]
+              : type === "final"
+                ? [finalPrice(r)]
+                : type === "cut"
+                  ? [deduction(r)]
+                  : [r.price, finalPrice(r), deduction(r)];
+          return (
             (!$("category").value || r.cat === $("category").value) &&
-            (!$("search").value ||
-              (r.name + " " + r.price + " " + rup(r.price))
-                .toLowerCase()
-                .includes($("search").value.toLowerCase())),
-        );
+            (!q || (r.name + " " + r.cat).toLowerCase().includes(q)) &&
+            (!raw ||
+              (price &&
+                values.some((v) => digits(Math.round(v)).includes(price))))
+          );
+        });
       const selected = () => data.filter((r) => r.selected);
 
       function render() {
@@ -1541,6 +1586,15 @@
       $("brand").oninput = update;
       $("category").onchange = render;
       $("search").oninput = render;
+      $("priceSearch").oninput = render;
+      $("priceType").onchange = render;
+      $("clearSearch").onclick = () => {
+        $("search").value = "";
+        $("priceSearch").value = "";
+        $("priceType").value = "all";
+        $("category").value = "";
+        render();
+      };
       $("all").onclick = () => {
         visible().forEach((r) => (r.selected = true));
         render();
